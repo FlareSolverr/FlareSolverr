@@ -4,6 +4,7 @@ import os
 import platform
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import urllib.parse
@@ -18,6 +19,26 @@ CHROME_MAJOR_VERSION = None
 USER_AGENT = None
 XVFB_DISPLAY = None
 PATCHED_DRIVER_PATH = None
+
+
+def get_external_process_environment() -> dict[str, str]:
+    """Return an environment safe for launching external executables.
+
+    PyInstaller changes ``LD_LIBRARY_PATH`` so bundled libraries are preferred.
+    That environment is correct for the frozen application itself, but it can
+    make a system executable load incompatible libraries from the bundle.
+    """
+    environment = os.environ.copy()
+    if not (sys.platform.startswith('linux') and getattr(sys, 'frozen', False)):
+        return environment
+
+    original_library_path = environment.get('LD_LIBRARY_PATH_ORIG')
+    if original_library_path is None:
+        environment.pop('LD_LIBRARY_PATH', None)
+    else:
+        environment['LD_LIBRARY_PATH'] = original_library_path
+
+    return environment
 
 
 def get_config_log_html() -> bool:
@@ -230,13 +251,15 @@ def get_webdriver(proxy: dict = None) -> WebDriver:
 
     # detect chrome path
     browser_executable_path = get_chrome_exe_path()
+    browser_env = get_external_process_environment()
 
     # downloads and patches the chromedriver
     # if we don't set driver_executable_path it downloads, patches, and deletes the driver each time
     try:
         driver = uc.Chrome(options=options, browser_executable_path=browser_executable_path,
                            driver_executable_path=driver_exe_path, version_main=version_main,
-                           windows_headless=windows_headless, headless=get_config_headless())
+                           windows_headless=windows_headless, headless=get_config_headless(),
+                           browser_env=browser_env)
     except Exception as e:
         logging.error("Error starting Chrome: %s" % e)
         # No point in continuing if we cannot retrieve the driver
@@ -302,11 +325,16 @@ def get_chrome_major_version() -> str:
                 complete_version = extract_version_nt_folder()
     else:
         chrome_path = get_chrome_exe_path()
-        process = os.popen(f'"{chrome_path}" --version')
         # Example 1: 'Chromium 104.0.5112.79 Arch Linux\n'
         # Example 2: 'Google Chrome 104.0.5112.79 Arch Linux\n'
-        complete_version = process.read()
-        process.close()
+        process = subprocess.run(
+            [chrome_path, '--version'],
+            capture_output=True,
+            check=True,
+            env=get_external_process_environment(),
+            text=True,
+        )
+        complete_version = process.stdout
 
     CHROME_MAJOR_VERSION = complete_version.split('.')[0].split(' ')[-1]
     return CHROME_MAJOR_VERSION
