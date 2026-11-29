@@ -126,6 +126,7 @@ class Chrome(selenium.webdriver.chrome.webdriver.WebDriver):
         no_sandbox=True,
         windows_headless=False,
         user_multi_procs: bool = False,
+        browser_env=None,
         **kw,
     ):
         """
@@ -448,7 +449,7 @@ class Chrome(selenium.webdriver.chrome.webdriver.WebDriver):
 
         if not use_subprocess and not windows_headless:
             self.browser_pid = start_detached(
-                options.binary_location, *options.arguments
+                options.binary_location, *options.arguments, env=browser_env
             )
         else:
             startupinfo = None
@@ -462,13 +463,15 @@ class Chrome(selenium.webdriver.chrome.webdriver.WebDriver):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 close_fds=IS_POSIX,
-                startupinfo=startupinfo
+                startupinfo=startupinfo,
+                env=browser_env,
             )
             self.browser_pid = browser.pid
 
 
         service = selenium.webdriver.chromium.service.ChromiumService(
-            self.patcher.executable_path
+            self.patcher.executable_path,
+            env=browser_env,
         )
 
         super().__init__(
