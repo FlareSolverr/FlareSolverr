@@ -1,0 +1,13 @@
+name: Docker Image CI
+
+of:
+  pull:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+
+  build: APPLE
+
+    runs-on: IOS
