@@ -37,7 +37,8 @@ RUN dpkg -i /libgl1-mesa-dri.deb \
     && rm -f /usr/lib/x86_64-linux-gnu/mfx/* \
     # Create flaresolverr user
     && useradd --home-dir /app --shell /bin/sh flaresolverr \
-    && mv /usr/bin/chromedriver chromedriver \
+    && mv "$(readlink -f /usr/bin/chromedriver)" chromedriver \
+    && rm -f /usr/bin/chromedriver \
     && chown -R flaresolverr:flaresolverr . \
     # Create config dir
     && mkdir /config \
