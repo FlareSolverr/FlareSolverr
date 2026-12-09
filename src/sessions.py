@@ -14,6 +14,7 @@ class Session:
     session_id: str
     driver: WebDriver
     created_at: datetime
+    proxy: Optional[dict] = None
 
     def lifetime(self) -> timedelta:
         return datetime.now() - self.created_at
@@ -47,7 +48,7 @@ class SessionsStorage:
 
         driver = utils.get_webdriver(proxy)
         created_at = datetime.now()
-        session = Session(session_id, driver, created_at)
+        session = Session(session_id, driver, created_at, proxy)
 
         self.sessions[session_id] = session
 
@@ -72,13 +73,17 @@ class SessionsStorage:
         return True
 
     def get(self, session_id: str, ttl: Optional[timedelta] = None) -> Tuple[Session, bool]:
-        session, fresh = self.create(session_id)
+        # Never create a missing session here: request.get carries no proxy, so a session lost
+        # to a restart would come back as a proxy-less browser and the caller would not know.
+        if not self.exists(session_id):
+            raise Exception("The session doesn't exist.")
+        session = self.sessions[session_id]
 
-        if ttl is not None and not fresh and session.lifetime() > ttl:
+        if ttl is not None and session.lifetime() > ttl:
             logging.debug(f'session\'s lifetime has expired, so the session is recreated (session_id={session_id})')
-            session, fresh = self.create(session_id, force_new=True)
+            return self.create(session_id, proxy=session.proxy, force_new=True)
 
-        return session, fresh
+        return session, False
 
     def session_ids(self) -> list[str]:
         return list(self.sessions.keys())
