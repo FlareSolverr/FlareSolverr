@@ -245,6 +245,15 @@ def _resolve_challenge(req: V1RequestBase, method: str) -> ChallengeResolutionT:
         else:
             driver = utils.get_webdriver(req.proxy)
             logging.debug('New instance of webdriver has been created to perform the request')
+        if req.session:
+            # A second request on the same session waits here until the
+            # first one has finished reading its page. Without this the
+            # two requests drive the same browser at once and one of
+            # them can end up with the other response. The timeout
+            # only starts once the lock is ours, so waiting time does
+            # not eat into maxTimeout.
+            with SESSIONS_STORAGE.session_lock(req.session):
+                return func_timeout(timeout, _evil_logic, (req, driver, method))
         return func_timeout(timeout, _evil_logic, (req, driver, method))
     except FunctionTimedOut:
         raise Exception(f'Error solving the challenge. Timeout after {timeout} seconds.')
