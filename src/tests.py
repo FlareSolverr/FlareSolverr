@@ -651,5 +651,34 @@ class TestFlareSolverr(unittest.TestCase):
         self.assertEqual(STATUS_OK, body.status)
 
 
+class TestUnwrapResponse(unittest.TestCase):
+    def test_json_viewer_page_is_unwrapped(self):
+        source = (
+            '<html><head><meta name="color-scheme" content="light dark">'
+            '<meta charset="utf-8"></head><body><pre>{\n'
+            '  "args": {\n    "probe": "165"\n  }\n}\n'
+            '</pre><div class="json-formatter-container"></div></body></html>'
+        )
+        result = utils.unwrap_response(source)
+        self.assertEqual({"args": {"probe": "165"}}, __import__("json").loads(result))
+
+    def test_escaped_content_survives_unwrap(self):
+        source = (
+            '<html><head><meta charset="utf-8"></head><body><pre>'
+            '{"note": "a &lt;/pre&gt; b &amp; c"}'
+            '</pre></body></html>'
+        )
+        result = utils.unwrap_response(source)
+        self.assertEqual({"note": 'a </pre> b & c'}, __import__("json").loads(result))
+
+    def test_real_html_is_left_alone(self):
+        source = '<html lang="en"><head><title>Example</title></head><body><pre>code</pre><p>hi</p></body></html>'
+        self.assertEqual(source, utils.unwrap_response(source))
+
+    def test_plain_text_without_viewer_shape_is_left_alone(self):
+        source = 'just some text'
+        self.assertEqual(source, utils.unwrap_response(source))
+
+
 if __name__ == '__main__':
     unittest.main()
