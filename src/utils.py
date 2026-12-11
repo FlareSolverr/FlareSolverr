@@ -1,3 +1,4 @@
+import html
 import json
 import logging
 import os
@@ -377,6 +378,28 @@ def start_xvfb_display():
         from xvfbwrapper import Xvfb
         XVFB_DISPLAY = Xvfb()
         XVFB_DISPLAY.start()
+
+
+def unwrap_response(page_source: str) -> str:
+    # Chrome renders plain text and JSON bodies inside a pre tag
+    # instead of serving them raw. The page source then looks like
+    # an HTML document with one pre element holding the whole body.
+    # Detect that viewer shape and hand back the text inside it.
+    # Real HTML pages keep their markup because the tail after the
+    # pre element does not match the viewer shapes below.
+    if not page_source.startswith("<html><head>"):
+        return page_source
+    body_at = page_source.find("<body><pre")
+    if body_at < 0 or body_at > 500:
+        return page_source
+    open_end = page_source.find(">", page_source.find("<pre", body_at))
+    close_at = page_source.rfind("</pre>")
+    if open_end < 0 or close_at < 0:
+        return page_source
+    tail = page_source[close_at + len("</pre>"):]
+    if tail not in ("</body></html>", '<div class="json-formatter-container"></div></body></html>'):
+        return page_source
+    return html.unescape(page_source[open_end + 1:close_at])
 
 
 def object_to_dict(_object):
