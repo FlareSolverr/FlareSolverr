@@ -1,3 +1,5 @@
+import threading
+import time
 import unittest
 from typing import Optional
 
@@ -6,6 +8,7 @@ from webtest import TestApp
 from dtos import IndexResponse, HealthResponse, V1ResponseBase, STATUS_OK, STATUS_ERROR
 import flaresolverr
 import utils
+from sessions import SessionsStorage
 
 
 def _find_obj_by_key(key: str, value: str, _list: list) -> Optional[dict]:
@@ -649,6 +652,39 @@ class TestFlareSolverr(unittest.TestCase):
 
         body = V1ResponseBase(res.json)
         self.assertEqual(STATUS_OK, body.status)
+
+
+class TestSessionLocks(unittest.TestCase):
+    def test_same_session_shares_one_lock(self):
+        storage = SessionsStorage()
+        self.assertIs(storage.session_lock("a"), storage.session_lock("a"))
+        self.assertIsNot(storage.session_lock("a"), storage.session_lock("b"))
+
+    def test_second_request_waits_for_the_first(self):
+        storage = SessionsStorage()
+        lock = storage.session_lock("a")
+        taken = threading.Event()
+        waited = []
+
+        def hold_a_bit():
+            with lock:
+                taken.set()
+                time.sleep(0.3)
+
+        def wait_for_lock():
+            started = time.time()
+            with storage.session_lock("a"):
+                waited.append(time.time() - started)
+
+        first = threading.Thread(target=hold_a_bit)
+        second = threading.Thread(target=wait_for_lock)
+        first.start()
+        self.assertTrue(taken.wait(timeout=5))
+        second.start()
+        first.join(timeout=5)
+        second.join(timeout=5)
+        self.assertEqual(len(waited), 1)
+        self.assertGreaterEqual(waited[0], 0.2)
 
 
 if __name__ == '__main__':

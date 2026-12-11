@@ -1,4 +1,5 @@
 import logging
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Optional, Tuple
@@ -24,6 +25,17 @@ class SessionsStorage:
 
     def __init__(self):
         self.sessions = {}
+        self.locks = {}
+        self.locks_guard = threading.Lock()
+
+    def session_lock(self, session_id: str) -> threading.Lock:
+        # One lock per session id. Requests that share a session also
+        # share a single WebDriver, so only one of them may drive it
+        # at a time. Callers hold this lock for the whole request.
+        with self.locks_guard:
+            if session_id not in self.locks:
+                self.locks[session_id] = threading.Lock()
+            return self.locks[session_id]
 
     def create(self, session_id: Optional[str] = None, proxy: Optional[dict] = None,
                force_new: Optional[bool] = False) -> Tuple[Session, bool]:
@@ -66,6 +78,8 @@ class SessionsStorage:
             return False
 
         session = self.sessions.pop(session_id)
+        with self.locks_guard:
+            self.locks.pop(session_id, None)
         if utils.PLATFORM_VERSION == "nt":
             session.driver.close()
         session.driver.quit()
