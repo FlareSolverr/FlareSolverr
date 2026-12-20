@@ -70,6 +70,18 @@ class TestFlareSolverr(unittest.TestCase):
         self.assertGreaterEqual(body.endTimestamp, body.startTimestamp)
         self.assertEqual(utils.get_flaresolverr_version(), body.version)
 
+    def test_v1_endpoint_info_log_has_no_request_body(self):
+        with self.assertLogs(level='INFO') as logs:
+            self.app.post_json('/v1', {
+                "cmd": "request.bad",
+                "url": self.post_url,
+                "postData": "pass=secret"
+            }, status=500)
+
+        output = "\n".join(logs.output)
+        self.assertIn(self.post_url, output)
+        self.assertNotIn("secret", output)
+
     def test_v1_endpoint_request_get_no_cloudflare(self):
         res = self.app.post_json('/v1', {
             "cmd": "request.get",
