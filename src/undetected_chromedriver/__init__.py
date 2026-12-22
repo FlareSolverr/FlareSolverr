@@ -299,7 +299,7 @@ class Chrome(selenium.webdriver.chrome.webdriver.WebDriver):
         language, keep_user_data_dir = None, bool(user_data_dir)
 
         # see if a custom user profile is specified in options
-        for arg in options.arguments:
+        for arg in list(options.arguments):
 
             if any([_ in arg for _ in ("--headless", "headless")]):
                 options.arguments.remove(arg)
