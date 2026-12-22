@@ -1,5 +1,6 @@
 import logging
 import platform
+import subprocess
 import sys
 import time
 from datetime import timedelta
@@ -247,6 +248,16 @@ def _resolve_challenge(req: V1RequestBase, method: str) -> ChallengeResolutionT:
             logging.debug('New instance of webdriver has been created to perform the request')
         return func_timeout(timeout, _evil_logic, (req, driver, method))
     except FunctionTimedOut:
+        # A busy ChromeDriver can block Selenium's HTTP shutdown for another 10 seconds.
+        # Only stop a disposable child. Windows needs a live driver for close() below.
+        if not req.session and driver is not None and sys.platform.startswith("linux"):
+            process = getattr(getattr(driver, "service", None), "process", None)
+            if process is not None and process.poll() is None:
+                try:
+                    process.terminate()
+                    process.wait(timeout=1)
+                except (OSError, subprocess.TimeoutExpired):
+                    logging.warning("ChromeDriver did not stop promptly, falling back to normal cleanup")
         raise Exception(f'Error solving the challenge. Timeout after {timeout} seconds.')
     except Exception as e:
         raise Exception('Error solving the challenge. ' + str(e).replace('\n', '\\n'))
