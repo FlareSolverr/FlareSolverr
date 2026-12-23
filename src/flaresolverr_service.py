@@ -22,6 +22,7 @@ from dtos import (STATUS_ERROR, STATUS_OK, ChallengeResolutionResultT,
                   ChallengeResolutionT, HealthResponse, IndexResponse,
                   V1RequestBase, V1ResponseBase)
 from sessions import SessionsStorage
+from turnstile import click_checkbox
 
 ACCESS_DENIED_TITLES = [
     # Cloudflare
@@ -259,6 +260,10 @@ def _resolve_challenge(req: V1RequestBase, method: str) -> ChallengeResolutionT:
 
 
 def click_verify(driver: WebDriver, num_tabs: int = 1):
+    if click_checkbox(driver):
+        return
+
+    # the widget can't be inspected, try with the keyboard
     try:
         logging.debug("Try to find the Cloudflare verify checkbox...")
         actions = ActionChains(driver)
