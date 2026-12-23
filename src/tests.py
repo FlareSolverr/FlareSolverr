@@ -1,4 +1,6 @@
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Optional
 
 from webtest import TestApp
@@ -13,6 +15,24 @@ def _find_obj_by_key(key: str, value: str, _list: list) -> Optional[dict]:
         if obj[key] == value:
             return obj
     return None
+
+
+class TurnstilePageHandler(BaseHTTPRequestHandler):
+    # Cloudflare test key that always shows the checkbox
+    # https://developers.cloudflare.com/turnstile/troubleshooting/testing/
+    page = b'''<html><head><title>Turnstile</title>
+        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script></head>
+        <body><a href="#">Link</a><input name="search"><div style="height: 1800px"></div>
+        <div class="cf-turnstile" data-sitekey="3x00000000000000000000FF"></div></body></html>'''
+
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html')
+        self.end_headers()
+        self.wfile.write(self.page)
+
+    def log_message(self, *args):
+        pass
 
 
 class TestFlareSolverr(unittest.TestCase):
@@ -114,6 +134,24 @@ class TestFlareSolverr(unittest.TestCase):
         self.assertIn("<title>Google</title>", solution.response)
         self.assertGreater(len(solution.cookies), 0)
         self.assertIn("Chrome/", solution.userAgent)
+
+    def test_v1_endpoint_request_get_turnstile_checkbox(self):
+        server = ThreadingHTTPServer(('127.0.0.1', 0), TurnstilePageHandler)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+
+        # the checkbox is below the fold and it is not one tab away
+        res = self.app.post_json('/v1', {
+            "cmd": "request.get",
+            "url": f"http://localhost:{server.server_port}/",
+            "tabs_till_verify": 1
+        })
+        self.assertEqual(res.status_code, 200)
+
+        body = V1ResponseBase(res.json)
+        self.assertEqual(STATUS_OK, body.status)
+        self.assertEqual("XXXX.DUMMY.TOKEN.XXXX", body.solution.turnstile_token)
 
     def test_v1_endpoint_request_get_cloudflare_js_1(self):
         res = self.app.post_json('/v1', {
