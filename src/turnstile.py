@@ -53,6 +53,7 @@ def _checkbox_position(driver: WebDriver, widget: dict) -> tuple | None:
         checkbox = _find_checkbox(widget['contentDocument'])
         if checkbox is None:
             return None
+        driver.execute_cdp_cmd('DOM.scrollIntoViewIfNeeded', {'backendNodeId': checkbox['backendNodeId']})
         box = _content_box(driver.execute_cdp_cmd, checkbox)
         return (box[0] + box[4]) / 2, (box[1] + box[5]) / 2
 
@@ -92,13 +93,15 @@ def _click(driver: WebDriver, x: float, y: float):
     mouse('mouseReleased', x, y, button='left', clickCount=1)
 
 
-def click_checkbox(driver: WebDriver, timeout: float = 10) -> bool:
-    """Waits for the checkbox and clicks it. Returns False if the page has no widget that can be inspected."""
+def click_checkbox(driver: WebDriver, timeout: float = 20) -> bool:
+    """Waits for the checkbox and clicks it. Returns True only if the click was dispatched."""
     widget_found = False
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
             widgets = _find_widgets(driver)
+            if not widgets:
+                break
             for widget in widgets:
                 position = _checkbox_position(driver, widget)
                 # only once the widget has been inspected without errors
@@ -110,12 +113,10 @@ def click_checkbox(driver: WebDriver, timeout: float = 10) -> bool:
                     # leave some time for the widget to validate the click
                     time.sleep(uniform(3, 4))
                     return True
-            if not widgets:
-                break
         except Exception as e:
             # the widget reloads itself, so its nodes can disappear at any time
             logging.debug('Unable to inspect the Turnstile widget: %s', str(e).split('\n')[0])
         time.sleep(0.5)
     if widget_found:
         logging.debug('The Turnstile widget is not showing a checkbox')
-    return widget_found
+    return False
