@@ -132,6 +132,8 @@ class Patcher(object):
         if self.platform.endswith("darwin"):
             if self.is_old_chromedriver:
                 self.platform_name = "mac64"
+            elif platform.machine().lower() in ("arm64", "aarch64"):
+                self.platform_name = "mac-arm64"
             else:
                 self.platform_name = "mac-x64"
             self.exe_name %= ""
@@ -439,6 +441,12 @@ class Patcher(object):
                     )
                 fh.seek(0)
                 fh.write(new_content)
+        # macOS arm64 enforces code signatures: the byte patch above invalidates
+        # the linker-signed chromedriver, and the kernel kills it with SIGKILL.
+        # Re-sign ad-hoc after the file is closed so the patched binary can run.
+        if sys.platform == "darwin" and platform.machine().lower() in ("arm64", "aarch64"):
+            subprocess.run(["codesign", "--force", "--sign", "-", self.executable_path],
+                           check=True, capture_output=True)
         logger.debug(
             "patching took us {:.2f} seconds".format(time.perf_counter() - start)
         )
