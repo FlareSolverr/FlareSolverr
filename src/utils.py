@@ -206,16 +206,22 @@ def get_webdriver(proxy: dict = None) -> WebDriver:
 
     options.add_argument('--disable-features=%s' % ','.join(disabled_features))
 
-    # note: headless mode is detected (headless = True)
-    # we launch the browser in head-full mode with the window hidden
+    # note: Chrome's headless mode is detected by Cloudflare, so on Linux
+    # we launch the browser in head-full mode inside a hidden X display
     windows_headless = False
+    chrome_headless = False
     if get_config_headless():
         if os.name == 'nt':
             windows_headless = True
+            chrome_headless = True
         else:
             start_xvfb_display()
-    # For normal headless mode:
-    # options.add_argument('--headless')
+            if sys.platform == 'darwin':
+                # Chrome does not draw into Xvfb on macOS
+                chrome_headless = True
+            else:
+                # a Wayland session would otherwise win over the Xvfb DISPLAY
+                options.add_argument('--ozone-platform=x11')
 
     # if we are inside the Docker container, we avoid downloading the driver
     driver_exe_path = None
@@ -236,7 +242,7 @@ def get_webdriver(proxy: dict = None) -> WebDriver:
     try:
         driver = uc.Chrome(options=options, browser_executable_path=browser_executable_path,
                            driver_executable_path=driver_exe_path, version_main=version_main,
-                           windows_headless=windows_headless, headless=get_config_headless())
+                           windows_headless=windows_headless, headless=chrome_headless)
     except Exception as e:
         logging.error("Error starting Chrome: %s" % e)
         # No point in continuing if we cannot retrieve the driver
