@@ -31,6 +31,12 @@ RUN dpkg -i /libgl1-mesa-dri.deb \
     && apt-get update \
     && apt-get install -y --no-install-recommends chromium chromium-common chromium-driver xvfb dumb-init \
         procps curl vim xauth \
+    # Install Mesa's Vulkan drivers, so Chromium can render WebGL with a GPU (or llvmpipe) instead of SwiftShader.
+    # They come from backports because bookworm's 22.3.6 does not pass the Cloudflare challenge on some Intel GPUs.
+    && echo 'deb http://deb.debian.org/debian bookworm-backports main' > /etc/apt/sources.list.d/backports.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends -t bookworm-backports mesa-vulkan-drivers libvulkan1 \
+    && echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --use-gl=angle --use-angle=vulkan --enable-features=Vulkan --ignore-gpu-blocklist"' > /etc/chromium.d/mesa \
     # Remove temporary files and hardware decoding libraries
     && rm -rf /var/lib/apt/lists/* \
     && rm -f /usr/lib/x86_64-linux-gnu/libmfxhw* \

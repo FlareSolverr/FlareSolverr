@@ -101,6 +101,29 @@ If you are using Docker CLI (Docker run) pass `--tmpfs /tmp:size=256M,mode=1777`
 **Note on sizing:** size=256M setting acts as a maximum RAM allocation ceiling. Feel free to increase/decrease depending 
 on your FlareSolverr usage. Approx usage is between 10MB - 30MB per request, cleared once the request finishes.
 
+**Hardware acceleration (Intel GPU)**
+
+Some Cloudflare challenges do not pass when Chromium renders WebGL in software. If your Docker host runs Linux and has an
+Intel GPU, pass its render node to the container:
+
+```yaml
+services:
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    container_name: flaresolverr
+    # ... other settings ...
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128
+    group_add:
+      - "${RENDER_GID}"
+```
+
+Set `RENDER_GID` to the group that owns the device. You can get it with `stat -c %g /dev/dri/renderD128`.
+
+If you are using Docker CLI (Docker run) pass `--device /dev/dri/renderD128 --group-add "$(stat -c %g /dev/dri/renderD128)"`.
+
+Without a GPU, Chromium uses Mesa's CPU renderer (llvmpipe). It can be much slower, so you may have to raise `maxTimeout`.
+
 ### Precompiled binaries
 
 > **Warning**
